@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لعبة الأخطبوط الجائع 🐙</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Cairo',sans-serif}
+body{
+  background: radial-gradient(ellipse at bottom, #0a4a7a 0%, #062a46 100%);
+  height:100vh; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; overflow:hidden;
+}
+h1{color:#fff; text-shadow:0 0 20px #00d2ff; font-size:32px; margin-bottom:8px}
+.score-bar{
+  background:rgba(255,255,255,0.15); backdrop-filter:blur(10px);
+  padding:10px 30px; border-radius:50px; color:#fff; font-weight:800;
+  display:flex; gap:30px; font-size:18px; border:1px solid rgba(255,255,255,.2);
+  margin-bottom:12px;
+}
+#game{
+  width:95vw; max-width:900px; height:520px;
+  background: linear-gradient(to bottom, #00d2ff33, #00699488);
+  border-radius:24px; position:relative; overflow:hidden;
+  border:3px solid rgba(255,255,255,.3);
+  box-shadow:0 0 60px rgba(0,210,255,.4), inset 0 0 100px rgba(0,0,0,.3);
+  cursor:none;
+}
+.bubble{
+  position:absolute; border-radius:50%;
+  background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.8), rgba(255,255,255,.1));
+  animation: rise linear infinite;
+}
+@keyframes rise{
+  0%{transform:translateY(0) scale(1); opacity:.7}
+  100%{transform:translateY(-600px) scale(1.5); opacity:0}
+}
+.fish{
+  position:absolute; font-size:32px; transition:transform.1s;
+  filter: drop-shadow(0 2px 8px rgba(0,0,0,.4));
+  user-select:none;
+}
+.octo{
+  position:absolute; width:90px; height:90px; pointer-events:none; z-index:10;
+  transition: transform.08s linear;
+  filter: drop-shadow(0 0 15px #ff6bff);
+}
+.mouth{
+  position:absolute; width:22px; height:22px; background:#2d3436;
+  border-radius:50%; left:34px; top:58px; border:3px solid #ff7675;
+}
+.tentacle{
+  position:absolute; width:12px; height:45px; background:linear-gradient(#ff6bff,#e84393);
+  border-radius:0 0 12px 12px; transform-origin:top center;
+}
+.controls{
+  margin-top:14px; background:#fff; padding:10px 24px; border-radius:50px;
+  display:flex; gap:15px; align-items:center; font-weight:700; color:#333;
+  box-shadow:0 10px 30px rgba(0,0,0,.3);
+}
+.btn{border:none; padding:8px 20px; border-radius:20px; font-weight:800; cursor:pointer; color:#fff}
+.btn-start{background:linear-gradient(135deg,#00d2ff,#6c5ce7)}
+.btn-reset{background:linear-gradient(135deg,#ff7675,#d63031)}
+.particle{
+  position:absolute; font-size:20px; pointer-events:none; animation: pop.6s forwards;
+}
+@keyframes pop{
+  0%{transform:scale(0) translateY(0); opacity:1}
+  100%{transform:scale(1.5) translateY(-60px); opacity:0}
+}
+</style>
+</head>
+<body>
+
+<h1>🐙 الأخطبوط الجائع يخطف الأسماك 🐟</h1>
+<div class="score-bar">
+  <div>🐟 الأسماك: <span id="score">0</span></div>
+  <div>⭐ الأعلى: <span id="high">0</span></div>
+  <div>❤️ حياة: <span id="life">3</span></div>
+  <div>⏱️ <span id="time">60</span>s</div>
+</div>
+
+<div id="game"></div>
+
+<div class="controls">
+  <button class="btn btn-start" onclick="start()">ابدأ ▶</button>
+  <button class="btn btn-reset" onclick="reset()">إعادة ↺</button>
+  <span style="font-size:13px">حركي الماوس أو إصبعك - الأخطبوط يتبعك ويخطف السمك بلمسه!</span>
+</div>
+
+<script>
+const game = document.getElementById('game');
+const scoreEl = document.getElementById('score');
+const highEl = document.getElementById('high');
+const lifeEl = document.getElementById('life');
+const timeEl = document.getElementById('time');
+
+let score=0, high=localStorage.getItem('octoHigh')||0, life=3, time=60, playing=false, timer, spawnTimer;
+let octoX=400, octoY=250, mouseX=400, mouseY=250;
+let fishes=[], bubbles=[];
+highEl.textContent=high;
+
+const fishEmojis=['🐟','🐠','🐡','🦈','🦑','🐚','🦀','🐙','🐳'];
+const badEmojis=['💣','☠️','🦑'];
+
+function createOcto(){
+  let o=document.createElement('div'); o.className='octo'; o.id='octo';
+  o.innerHTML=`
+    <div style="width:90px;height:70px;background:radial-gradient(circle at 30% 30%, #ff9ff3, #e84393);border-radius:50% 50% 40% 40%;position:relative;box-shadow:inset -5px -10px 20px rgba(0,0,0,.3)">
+      <div style="position:absolute;width:18px;height:18px;background:#fff;border-radius:50%;left:18px;top:18px"><div style="width:10px;height:10px;background:#000;border-radius:50%;margin:4px"></div></div>
+      <div style="position:absolute;width:18px;height:18px;background:#fff;border-radius:50%;right:18px;top:18px"><div style="width:10px;height:10px;background:#000;border-radius:50%;margin:4px"></div></div>
+      <div class="mouth"></div>
+    </div>
+    <div class="tentacle" style="left:10px;top:60px;transform:rotate(-25deg)"></div>
+    <div class="tentacle" style="left:28px;top:65px;transform:rotate(-10deg);height:50px"></div>
+    <div class="tentacle" style="left:48px;top:65px;transform:rotate(10deg);height:50px"></div>
+    <div class="tentacle" style="left:66px;top:60px;transform:rotate(25deg)"></div>
+  `;
+  game.appendChild(o); return o;
+}
+let octoEl=createOcto();
+
+function spawnFish(){
+  if(!playing) return;
+  let isBad = Math.random()<0.18;
+  let f=document.createElement('div'); f.className='fish';
+  let emoji = isBad? badEmojis[Math.floor(Math.random()*badEmojis.length)] : fishEmojis[Math.floor(Math.random()*fishEmojis.length)];
+  f.textContent=emoji;
+  f.dataset.bad=isBad;
+  let fromLeft = Math.random()>0.5;
+  f.style.left= fromLeft? '-50px' : (game.clientWidth+10)+'px';
+  f.style.top= (40+Math.random()*(game.clientHeight-100))+'px';
+  f.dataset.vx = fromLeft? (2+Math.random()*3) : -(2+Math.random()*3);
+  f.dataset.vy = (Math.random()-0.5)*1.5;
+  f.dataset.amp = Math.random()*2;
+  f.dataset.phase = Math.random()*Math.PI*2;
+  game.appendChild(f);
+  fishes.push(f);
+}
+
+function createBubble(){
+  let b=document.createElement('div'); b.className='bubble';
+  let s=6+Math.random()*16; b.style.width=s+'px'; b.style.height=s+'px';
+  b.style.left=Math.random()*game.clientWidth+'px'; b.style.bottom='-20px';
+  b.style.animationDuration=(4+Math.random()*6)+'s';
+  game.appendChild(b); setTimeout(()=>b.remove(), 10000);
+}
+
+function addParticle(x,y,text){
+  let p=document.createElement('div'); p.className='particle'; p.textContent=text;
+  p.style.left=x+'px'; p.style.top=y+'px'; game.appendChild(p);
+  setTimeout(()=>p.remove(),600);
+}
+
+function update(){
+  if(!playing) return;
+  octoX += (mouseX - octoX)*0.18;
+  octoY += (mouseY - octoY)*0.18;
+  octoEl.style.left=(octoX-45)+'px'; octoEl.style.top=(octoY-45)+'px';
+  octoEl.style.transform=`scale(${1+Math.sin(Date.now()*0.008)*0.05})`;
+
+  fishes.forEach((f,i)=>{
+    let vx=parseFloat(f.dataset.vx), vy=parseFloat(f.dataset.vy);
+    let x=parseFloat(f.style.left), y=parseFloat(f.style.top);
+    let amp=parseFloat(f.dataset.amp), phase=parseFloat(f.dataset.phase);
+    y += Math.sin(Date.now()*0.005+phase)*amp*0.3 + vy;
+    x += vx;
+    f.style.left=x+'px'; f.style.top=y+'px';
+    f.style.transform=`scaleX(${vx>0?1:-1})`;
+
+    let dx= x+16 - octoX, dy= y+16 - octoY;
+    if(Math.sqrt(dx*dx+dy*dy)<50){
+      if(f.dataset.bad==='true'){
+        life--; lifeEl.textContent=life;
+        addParticle(x,y,'💥 -5'); score=Math.max(0,score-5);
+        navigator.vibrate&&navigator.vibrate(100);
+        if(life<=0) endGame();
+      }else{
+        score++; scoreEl.textContent=score;
+        addParticle(x,y,'+1 🐟');
+        // تأثير بلع
+        octoEl.style.transform='scale(1.3)';
+        setTimeout(()=>octoEl.style.transform='scale(1)',150);
+      }
+      f.remove(); fishes.splice(i,1);
+    }
+    if(x<-80 || x>game.clientWidth+80){ f.remove(); fishes.splice(i,1); }
+  });
+  requestAnimationFrame(update);
+}
+
+function start(){
+  if(playing) return;
+  playing=true; score=0; life=3; time=60;
+  scoreEl.textContent=0; lifeEl.textContent=3; timeEl.textContent=60;
+  fishes.forEach(f=>f.remove()); fishes=[];
+  spawnTimer=setInterval(spawnFish, 450);
+  setInterval(createBubble, 250);
+  timer=setInterval(()=>{
+    time--; timeEl.textContent=time;
+    if(time<=0) endGame();
+  },1000);
+  update();
+}
+
+function endGame(){
+  playing=false; clearInterval(timer); clearInterval(spawnTimer);x
+  if(score>high){ high=score; localStorage.setItem('octoHigh',high); highEl.textContent=high; }
+  setTimeout(()=>alert(`انتهى الوقت! 🐙\nاصطدت ${score} سمكة\n${score>30?'أسطورة المحيط! 👑':score>15?'صياد ماهر! ⚓':'حاول تاني! 🌊'}`),200);
+}
+
+function reset(){
+  playing=false; clearInterval(timer); clearInterval(spawnTimer);
+  fishes.forEach(f=>f.remove()); fishes=[]; score=0; time=60; life=3;
+  scoreEl.textContent=0; lifeEl.textContent=3; timeEl.textContent=60;
+}
+
+game.addEventListener('mousemove', e=>{
+  let r=game.getBoundingClientRect();
+  mouseX=e.clientX-r.left; mouseY=e.clientY-r.top;
+});
+game.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  let r=game.getBoundingClientRect();
+  mouseX=e.touches[0].clientX-r.left; mouseY=e.touches[0].clientY-r.top;
+},{passive:false});
+
+// فقاعات بداية
+for(let i=0;i<15;i++) setTimeout(createBubble, i*200);
+</script>
+</body>
+</html>
